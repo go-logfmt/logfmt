@@ -35,11 +35,18 @@ func NewDecoder(r io.Reader) *Decoder {
 // the logfmt records requested.
 // The size argument specifies the size of the initial buffer that the
 // Decoder will use to read records from r.
-// If a log line is longer than the size argument, the Decoder will return
-// a bufio.ErrTooLong error.
+// If a log line is longer than size bytes, excluding the line ending, the
+// Decoder returns a bufio.ErrTooLong error.
 func NewDecoderSize(r io.Reader, size int) *Decoder {
 	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, size), size)
+	scanner.Buffer(make([]byte, 0, size), size+len("\r\n"))
+	scanner.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		advance, line, err := bufio.ScanLines(data, atEOF)
+		if len(line) > size {
+			return 0, nil, bufio.ErrTooLong
+		}
+		return advance, line, err
+	})
 	dec := &Decoder{
 		s: scanner,
 	}
