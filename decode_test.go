@@ -157,6 +157,45 @@ func TestDecoder_scan(t *testing.T) {
 	}
 }
 
+func TestDecoderSize_lineLength(t *testing.T) {
+	for name, ending := range map[string]string{"LF": "\n", "CRLF": "\r\n", "EOF": ""} {
+		t.Run(name, func(t *testing.T) {
+			tests := []struct {
+				name  string
+				value string
+				err   error
+			}{
+				{name: "under", value: "v"},
+				{name: "at", value: "\u00e9"},
+				{name: "over", value: "\u00e9x", err: bufio.ErrTooLong},
+			}
+			for _, test := range tests {
+				t.Run(test.name, func(t *testing.T) {
+					dec := NewDecoderSize(strings.NewReader("k=1\nk="+test.value+ending), 4)
+					if !dec.ScanRecord() {
+						t.Fatalf("scanning first record: %v", dec.Err())
+					}
+					if test.err != nil {
+						if dec.ScanRecord() || dec.Err() != test.err {
+							t.Fatalf("scanning oversized record: got %v, want %v", dec.Err(), test.err)
+						}
+						return
+					}
+					if !dec.ScanRecord() || !dec.ScanKeyval() {
+						t.Fatalf("scanning second record: %v", dec.Err())
+					}
+					if got := string(dec.Value()); got != test.value {
+						t.Errorf("got value %q, want %q", got, test.value)
+					}
+					if dec.ScanRecord() || dec.Err() != nil {
+						t.Fatalf("want end of input, got %v", dec.Err())
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestDecoder_errors(t *testing.T) {
 	tests := []struct {
 		data string
